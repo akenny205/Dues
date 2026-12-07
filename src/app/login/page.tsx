@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import useAuth from '@/hooks/useAuth'
+import useAsyncGuard from '@/hooks/useAsyncGuard'
+import GoogleSignInButton from '@/components/GoogleSignInButton'
 import { Eye, EyeOff } from 'lucide-react'
 
 // Rolls back the auth user Supabase just created when the follow-up User
@@ -45,7 +47,11 @@ async function deleteJustCreatedAuthUser(userId: string): Promise<boolean> {
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { user, loading } = useAuth()
+  const { user, loading, signInWithGoogle } = useAuth()
+  const { isBusy, guard } = useAsyncGuard()
+  // Stays true after Google sign-in succeeds so the buttons don't re-enable
+  // in the moment before the redirect to / happens.
+  const [googleSignedIn, setGoogleSignedIn] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
@@ -189,7 +195,7 @@ function LoginForm() {
     e.preventDefault()
     e.stopPropagation()
 
-    if (isLoading || checkingUsername) return
+    if (isLoading || checkingUsername || googleSignedIn || isBusy('googleSignIn')) return
 
     console.log('=== FORM SUBMITTED ===')
     console.log('Form submitted!', { email, isSignUp, passwordLength: password.length, username })
@@ -596,6 +602,20 @@ function LoginForm() {
     }
   }
 
+  const handleGoogleCredential = guard('googleSignIn', async (idToken: string, rawNonce: string) => {
+    if (googleSignedIn || isLoading || checkingUsername) return
+    setMessage('')
+    const { error } = await signInWithGoogle(idToken, rawNonce)
+    if (error) {
+      console.error('Google sign in error:', error)
+      setMessage(error.message || 'Google sign in failed. Please try again.')
+      return
+    }
+    // The redirect effect above sends the user to / once useAuth sees the session.
+    setGoogleSignedIn(true)
+  })
+  const googleBusy = isBusy('googleSignIn') || googleSignedIn
+
   const messageStyle = message.includes('Check your email')
     ? { background: 'var(--accent-soft)', color: 'var(--accent)', borderColor: 'var(--accent)' }
     : message.includes('already taken') || message.includes('already registered')
@@ -621,6 +641,18 @@ function LoginForm() {
               {message}
             </div>
           )}
+
+          <GoogleSignInButton
+            disabled={googleBusy || isLoading || checkingUsername}
+            onCredential={handleGoogleCredential}
+            onUnavailable={setMessage}
+          />
+
+          <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+            <div className="h-px flex-1" style={{ background: 'var(--border)' }} />
+            or
+            <div className="h-px flex-1" style={{ background: 'var(--border)' }} />
+          </div>
 
           <form onSubmit={handleEmailAuth} className="space-y-4">
             {isSignUp && (
@@ -737,7 +769,7 @@ function LoginForm() {
 
             <button
               type="submit"
-              disabled={isLoading || checkingUsername}
+              disabled={isLoading || checkingUsername || googleBusy}
               className="btn-primary w-full"
             >
               {isLoading || checkingUsername ? 'Loading…' : isSignUp ? 'Sign up' : 'Sign in'}

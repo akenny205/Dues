@@ -61,11 +61,21 @@ export default function useAuth() {
     }
   }, [])
 
-  const signInWithGoogle = async () => {
-    await supabase.auth.signInWithOAuth({
+  // Exchanges the ID token from Google's own sign-in button
+  // (src/components/GoogleSignInButton.tsx) for a Supabase session. On
+  // success onAuthStateChange above picks up the new session. Supabase checks
+  // the token's audience against the Client ID set on its Google provider and
+  // that SHA-256(rawNonce) matches the token's nonce claim.
+  const signInWithGoogle = async (
+    idToken: string,
+    rawNonce: string
+  ): Promise<{ error: { message?: string } | null }> => {
+    const { error } = await supabase.auth.signInWithIdToken({
       provider: 'google',
-      options: { redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined }
+      token: idToken,
+      nonce: rawNonce,
     })
+    return { error: error ?? null }
   }
 
   const signOut = async () => supabase.auth.signOut()

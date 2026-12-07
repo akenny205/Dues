@@ -27,6 +27,9 @@ You need to set these environment variables in your Netlify dashboard:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Your Supabase anonymous/public key
   - This is safe to expose in the browser
 
+- `NEXT_PUBLIC_GOOGLE_CLIENT_ID` - The Google OAuth web client ID (ends in `.apps.googleusercontent.com`)
+  - Public by design. Without it the "Continue with Google" button doesn't render
+
 #### Required for the delete-auth-user API route:
 - `SUPABASE_SERVICE_ROLE_KEY` - Your Supabase service role key
   - ⚠️ **IMPORTANT**: This is a secret key - never expose it in the browser
@@ -82,3 +85,28 @@ You need to set these environment variables in your Netlify dashboard:
 - Redeploy after adding new environment variables
 - Variables starting with `NEXT_PUBLIC_` are available in the browser
 
+
+## Auth Providers & Email (do this on BOTH dev and prod Supabase projects)
+
+### Google sign-in
+1. **Google Cloud Console** (console.cloud.google.com), create a project, then:
+   - **APIs & Services → OAuth consent screen**: User type *External*, app name "Dues", your support email. Scopes: `openid`, `email`, `profile` only (no verification needed for these; don't upload a logo, since that triggers brand verification). Then **Publish app** so it moves to *In production*. In *Testing* it only allows the test users you add.
+   - **Credentials → Create credentials → OAuth client ID → Web application**. Under *Authorized JavaScript origins* add `http://localhost`, `http://localhost:3000`, `https://trackmydues.com` and `https://www.trackmydues.com`. The app uses Google's own sign-in button (Google Identity Services), which only works from these origins. Under *Authorized redirect URIs* add `https://<project-ref>.supabase.co/auth/v1/callback` for each Supabase project (the button flow doesn't use these, but they keep the Supabase redirect flow available).
+2. **Supabase → Authentication → Sign In / Providers → Google**: enable it and paste the client ID and client secret. Supabase checks that each Google ID token was issued for this client ID.
+3. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to the same client ID in `.env.local` and in Netlify.
+
+Because the button runs on the app's own page, Google's account chooser names the site (trackmydues.com) instead of `<project-ref>.supabase.co`.
+4. **Supabase → Authentication → URL Configuration**:
+   - *Site URL*: your Netlify URL for prod (`http://localhost:3000` for dev).
+   - *Redirect URLs*: `http://localhost:3000/**` and `https://<your-netlify-domain>/**`. Password-reset links go to `/reset-password`. Supabase refuses any redirect that isn't on this list.
+
+A user who signed up with email/password and later uses "Continue with Google" with the same address is linked to the same account automatically.
+
+### Email (password reset + signup confirmation) via Gmail SMTP
+Supabase's built-in sender only delivers to your project's team members (about 2 per hour), so real users won't get reset emails without this.
+1. On the sending Google account, turn on **2-Step Verification**, then go to **Security → App passwords** and create one (16 characters).
+2. **Supabase → Authentication → Emails → SMTP Settings**: enable custom SMTP.
+   - Host `smtp.gmail.com`, port `587`
+   - Username: the full Gmail address. Password: the app password.
+   - Sender email: the same Gmail address. Sender name: `Dues`.
+3. **Supabase → Authentication → Rate Limits**: raise *emails sent per hour* (for example, 30). Gmail allows about 500 a day.

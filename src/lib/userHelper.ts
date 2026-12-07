@@ -2,6 +2,24 @@
 import { supabase } from './supabase'
 import type { User } from '@supabase/supabase-js'
 
+// Google puts given_name/family_name (and full_name/name) in user_metadata.
+// Deliberately ignores the provider's avatar_url: the User.avatar_url check
+// constraint only accepts small JPEG data URLs, not external image links.
+function namesFromMetadata(meta: Record<string, unknown> | undefined): {
+  firstName: string | null
+  lastName: string | null
+} {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  const given = str(meta?.given_name)
+  const family = str(meta?.family_name)
+  if (given || family) return { firstName: given, lastName: family }
+
+  const full = str(meta?.full_name) ?? str(meta?.name)
+  if (!full) return { firstName: null, lastName: null }
+  const [first, ...rest] = full.split(/\s+/)
+  return { firstName: first, lastName: rest.join(' ') || null }
+}
+
 export async function getOrCreateUser(authUser: User): Promise<number | null> {
   try {
     if (!authUser || !authUser.email) {
@@ -48,7 +66,10 @@ export async function getOrCreateUser(authUser: User): Promise<number | null> {
       console.error('getOrCreateUser: Error finding user:', findError)
     }
 
-    // If not found, create a new user
+    // If not found, create a new user. Email/password signups insert their own
+    // row (with names) in login/page.tsx, so in practice this branch is for
+    // OAuth (Google) users — pull their names from the provider's metadata.
+    const { firstName, lastName } = namesFromMetadata(authUser.user_metadata)
     // Use email as username if username is required
     let username = authUser.email.split('@')[0] || `user_${Date.now()}`
 
@@ -63,6 +84,8 @@ export async function getOrCreateUser(authUser: User): Promise<number | null> {
         .insert([{
           email: authUser.email,
           username: attempts > 0 ? `${username}_${attempts}` : username,
+          first_name: firstName,
+          last_name: lastName,
           auth_user_id: authUser.id
         }])
         .select('id')

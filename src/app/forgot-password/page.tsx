@@ -4,6 +4,18 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 
+function rateLimitMessage(reason: string | null | undefined, retryAfterSeconds: number | null | undefined): string {
+  const minutes = Math.max(1, Math.ceil((retryAfterSeconds ?? 3600) / 60))
+  const wait = minutes === 1 ? 'about a minute' : `about ${minutes} minutes`
+  if (reason === 'ip_limit') {
+    return `Too many password reset requests from this network. Please try again in ${wait}.`
+  }
+  if (reason === 'email_limit') {
+    return `You've requested 3 reset links in the past hour, which is the limit. Check your inbox and spam folder for the earlier emails, or try again in ${wait}.`
+  }
+  return 'Please enter a valid email address.'
+}
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -22,14 +34,46 @@ export default function ForgotPasswordPage() {
     setIsLoading(true)
     setMessage('')
 
-    // Always show the same success state regardless of whether the email
-    // is registered, so this can't be used to enumerate accounts.
-    await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/reset-password`,
-    })
+    try {
+      // Per-person cap (3 per email, 10 per IP, per hour) so nobody can use
+      // up Supabase's project-wide 30-emails-an-hour budget. See
+      // supabase/migrations/20261208000001_password_reset_rate_limit.sql.
+      const { data: slot, error: slotError } = await supabase.rpc('claim_password_reset_slot', {
+        p_email: email.trim(),
+      })
+      if (slotError) {
+        // Fail open: a missing/broken limiter shouldn't stop real resets.
+        // Supabase's own project-wide limit still applies.
+        console.error('Password reset rate-limit check failed:', slotError)
+      } else if (slot && !slot.allowed) {
+        setMessage(rateLimitMessage(slot.reason, slot.retry_after_seconds))
+        return
+      }
 
-    setIsLoading(false)
-    setSubmitted(true)
+      // Supabase answers the same way whether or not the email has an
+      // account, so showing its errors doesn't let anyone enumerate accounts.
+      // An error here means the email really wasn't sent (SMTP misconfigured
+      // or timing out, Supabase's own rate limit, network).
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      })
+      if (error) {
+        console.error('Password reset email failed:', error)
+        setMessage(
+          error.status === 429
+            ? 'Too many reset emails have been sent recently. Please try again later.'
+            : "We couldn't send the reset email right now. Please try again in a few minutes."
+        )
+        return
+      }
+
+      setSubmitted(true)
+    } catch (err) {
+      console.error('Password reset request failed:', err)
+      setMessage("We couldn't send the reset email right now. Please try again in a few minutes.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (

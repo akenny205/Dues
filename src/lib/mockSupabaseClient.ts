@@ -390,6 +390,10 @@ function rpc(name: string, params: Row) {
       })
       return { data: result, error: null }
     }
+    case 'claim_password_reset_slot': {
+      // Demo mode never rate-limits password reset requests.
+      return { data: { allowed: true, reason: null, retry_after_seconds: 0 }, error: null }
+    }
     default:
       return { data: null, error: { message: `Mock: unknown RPC "${name}"` } }
   }
@@ -481,6 +485,10 @@ export const mockSupabase = {
       currentAuthUserId = DEMO_AUTH_USER_ID
       demoSignedIn = true
       notifyAuthListeners('SIGNED_IN')
+      return { data: {}, error: null }
+    },
+    async resetPasswordForEmail() {
+      // Demo mode sends no email; report success like Supabase does.
       return { data: {}, error: null }
     },
     async signOut() {

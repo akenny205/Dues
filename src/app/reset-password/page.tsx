@@ -9,6 +9,28 @@ import { Eye, EyeOff } from 'lucide-react'
 
 type Status = 'checking' | 'ready' | 'invalid'
 
+// A recovery token is single-use, but React (Strict Mode in dev) can run the
+// mount effect twice. Share one verification per token so the second run
+// awaits the first instead of spending an already-used token and failing.
+const recoveryVerifications = new Map<string, Promise<boolean>>()
+
+function verifyRecoveryToken(tokenHash: string): Promise<boolean> {
+  const existing = recoveryVerifications.get(tokenHash)
+  if (existing) return existing
+  const pending: Promise<boolean> = supabase.auth
+    .verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+    .then(({ error }: { error: { message?: string } | null }) => {
+      if (error) console.error('Reset link verification failed:', error)
+      return !error
+    })
+    .catch((err: unknown) => {
+      console.error('Reset link verification failed:', err)
+      return false
+    })
+  recoveryVerifications.set(tokenHash, pending)
+  return pending
+}
+
 export default function ResetPasswordPage() {
   const router = useRouter()
   const [status, setStatus] = useState<Status>('checking')
@@ -19,12 +41,35 @@ export default function ResetPasswordPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [success, setSuccess] = useState(false)
 
-  // The reset link Supabase emails lands here with a recovery token in the
-  // URL hash. supabase-js picks it up automatically (detectSessionInUrl)
-  // and fires a PASSWORD_RECOVERY auth event once the session is set.
+  // Two kinds of reset link can land here:
+  //
+  // 1. Current email template (supabase/templates/recovery.html): the link
+  //    points straight at this page as ?token_hash=…&type=recovery, so the
+  //    user never sees a supabase.co URL. We exchange the token ourselves
+  //    with verifyOtp.
+  // 2. Default Supabase template (links already sent before the custom
+  //    template): the link goes through supabase.co/auth/v1/verify and comes
+  //    back with tokens in the URL hash. supabase-js picks those up
+  //    automatically (detectSessionInUrl) and fires PASSWORD_RECOVERY.
   useEffect(() => {
     let mounted = true
     const resolved = { current: false }
+
+    const params = new URLSearchParams(window.location.search)
+    const tokenHash = params.get('token_hash')
+    if (tokenHash && params.get('type') === 'recovery') {
+      verifyRecoveryToken(tokenHash).then((ok) => {
+        if (!mounted) return
+        resolved.current = true
+        setStatus(ok ? 'ready' : 'invalid')
+        // Drop the spent token from the address bar so a refresh or a
+        // copied URL doesn't try to reuse it.
+        if (ok) window.history.replaceState(null, '', window.location.pathname)
+      })
+      return () => {
+        mounted = false
+      }
+    }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event: AuthChangeEvent) => {
       if (!mounted) return

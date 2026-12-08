@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!--
+  Password reset email ("Reset Password" template in Supabase).
+
+  Source of truth for the template pasted into BOTH Supabase projects:
+  Authentication > Emails > Templates > Reset Password.
+  Subject: Reset your Dues password
+
+  Styled to match the site (src/app/globals.css): canvas #f7f6f2, white card
+  with #e1ddd3 border, accent green #1f4739, Fraunces wordmark with a short
+  accent rule, uppercase "eyebrow" label. Email clients ignore <style> and
+  web fonts unevenly, so everything is inline with table layout, and fonts
+  fall back to Georgia / Helvetica.
+
+  The link goes straight to the app's own /reset-password page (which calls
+  supabase.auth.verifyOtp with the token hash) instead of Supabase's default
+  ConfirmationURL, so no supabase.co address is ever shown or hovered.
+  SiteURL is each project's Site URL: https://trackmydues.com in prod,
+  http://localhost:3000 in dev.
+
+  Supabase variables used: SiteURL, TokenHash, Email.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>Reset your Dues password</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body style="margin:0; padding:0; background-color:#f7f6f2;">
+  <!-- Inbox preview text -->
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">
+    Use this link to choose a new password for your Dues account. It expires in 1 hour.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f7f6f2;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+
+          <!-- Wordmark -->
+          <tr>
+            <td align="center" style="padding-bottom:28px;">
+              <a href="https://trackmydues.com" style="text-decoration:none;">
+                <img src="https://trackmydues.com/apple-icon" width="44" height="44" alt="" style="display:block; border:0; border-radius:10px; margin:0 auto 12px auto;">
+                <span style="font-family:'Fraunces', Georgia, 'Times New Roman', serif; font-size:30px; font-weight:600; letter-spacing:-0.02em; color:#211f1c;">Dues</span>
+              </a>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin-top:12px;">
+                <tr><td width="40" height="1" style="width:40px; height:1px; line-height:1px; font-size:1px; background-color:#1f4739;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Card -->
+          <tr>
+            <td style="background-color:#ffffff; border:1px solid #e1ddd3; border-radius:8px; padding:32px 28px; box-shadow:0 1px 2px rgba(33,31,28,0.06);">
+              <p style="margin:0 0 6px 0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:11px; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:#6e6a62;">
+                Reset password
+              </p>
+              <h1 style="margin:0 0 16px 0; font-family:'Fraunces', Georgia, 'Times New Roman', serif; font-size:24px; line-height:1.25; font-weight:600; color:#211f1c;">
+                Choose a new password
+              </h1>
+              <p style="margin:0 0 24px 0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:15px; line-height:1.6; color:#211f1c;">
+                We got a request to reset the password for the Dues account linked to
+                <strong style="font-weight:600;">{{ .Email }}</strong>. Click the button below to set a new one.
+              </p>
+
+              <!-- Button (bulletproof: table cell carries the color so it shows even with images/CSS stripped) -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" bgcolor="#1f4739" style="border-radius:6px; background-color:#1f4739;">
+                    <a href="{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&amp;type=recovery" target="_blank"
+                       style="display:block; padding:13px 20px; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:15px; font-weight:600; color:#f7f6f2; text-decoration:none; border-radius:6px;">
+                      Reset password
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:20px 0 0 0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:13px; line-height:1.6; color:#6e6a62;">
+                This link expires in 1 hour and can only be used once.
+              </p>
+
+              <!-- Divider -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
+                <tr><td height="1" style="height:1px; line-height:1px; font-size:1px; background-color:#e1ddd3;">&nbsp;</td></tr>
+              </table>
+
+              <p style="margin:0 0 6px 0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:13px; line-height:1.6; color:#6e6a62;">
+                Button not working? Copy and paste this link into your browser:
+              </p>
+              <p style="margin:0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:12px; line-height:1.5; word-break:break-all;">
+                <a href="{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&amp;type=recovery" target="_blank" style="color:#1f4739; text-decoration:underline;">{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&amp;type=recovery</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" style="padding:24px 12px 0 12px;">
+              <p style="margin:0 0 8px 0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:12px; line-height:1.6; color:#6e6a62;">
+                Didn't ask for this? You can safely ignore this email. Your password won't change unless you click the link above.
+              </p>
+              <p style="margin:0; font-family:'IBM Plex Sans', Helvetica, Arial, sans-serif; font-size:12px; line-height:1.6; color:#6e6a62;">
+                <a href="https://trackmydues.com" style="color:#6e6a62; text-decoration:underline;">trackmydues.com</a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -248,6 +248,14 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# Password reset email. The hosted projects (dev + prod) don't read this
+# file: paste supabase/templates/recovery.html into Authentication > Emails >
+# Templates > Reset Password in each dashboard. This entry keeps a local
+# `supabase start` stack in sync with them.
+[auth.email.template.recovery]
+subject = "Reset your Dues password"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true
